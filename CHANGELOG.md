@@ -6,6 +6,46 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and version sections follow the release labeling policy in
 [`docs/release-policy.md`](docs/release-policy.md).
 
+## [0.18.4] - 2026-12-10
+
+### Security
+
+- **The standalone template's image runs Node 26.15**
+  (`create-auth-policy-verifier`,
+  [#347](https://github.com/o3co/auth.policy-verifier/pull/347)). Node.js's
+  [December 2026 security release](https://nodejs.org/en/blog/vulnerability/december-2026-security-releases)
+  fixes Node 26 in 26.15.0 alone; the 26.13 minor the template followed gets
+  none of its fixes. They include four High issues: a TLS client that stays
+  `authorized` after renegotiating to an untrusted certificate
+  (CVE-2026-143942), IP SAN matching skipped for a bracketed IPv6 literal
+  (CVE-2026-143943), an HTTP/2 use-after-free (CVE-2026-143941) and a PEM key
+  that blocks the event loop (CVE-2026-143948), with Medium issues in TLS
+  session resumption, SNI and mTLS checks. The template's `Dockerfile` now
+  builds `FROM node:26.15-alpine`.
+
+  **Action, for an app scaffolded before this release:** the scaffold copied
+  the template once, so upgrading does not change your `Dockerfile`. Change
+  its `FROM` line to `node:26.15-alpine`, build with
+  `docker build --pull --no-cache-filter=runtime --target runtime .`, and
+  redeploy. An app scaffolded from this release already builds on 26.15.
+
+### Changed
+
+- **Development only: CI, the docs build and the release workflow run Node
+  24.24** ([#347](https://github.com/o3co/auth.policy-verifier/pull/347)),
+  the same security release's fix for Node 24.
+- **Development only: rimraf's glob resolves 14.0.9 and its minimatch
+  11.0.12** ([#348](https://github.com/o3co/auth.policy-verifier/pull/348)),
+  clearing GHSA-qxr8-q827-836c, GHSA-c6wh-w8c3-cv3g, GHSA-cf2h-pxjq-68xw,
+  GHSA-c859-jr93-m5j4 and GHSA-hqmv-qgp3-jx75. typedoc's own minimatch stays
+  at 10.2.5: no 10.x is patched, and minimatch 11 breaks typedoc's glob entry
+  points. None of these reach a published package or the template's image.
+- **Development only: the image scan runs on `develop`, the latest release
+  and each supported minor's newest tag, and the latest release's template
+  image is built and scanned daily**
+  ([#339](https://github.com/o3co/auth.policy-verifier/pull/339),
+  [#342](https://github.com/o3co/auth.policy-verifier/pull/342)).
+
 ## [0.18.3] - 2026-11-13
 
 ### Security
