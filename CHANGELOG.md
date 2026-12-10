@@ -26,7 +26,7 @@ and version sections follow the release labeling policy in
   **Action, for an app scaffolded before this release:** the scaffold copied
   the template once, so upgrading does not change your `Dockerfile`. Change
   its `FROM` line to `node:26.15-alpine`, build with
-  `docker build --pull --no-cache-filter=runtime --target runtime`, and
+  `docker build --pull --no-cache-filter=runtime --target runtime .`, and
   redeploy. An app scaffolded from this release already builds on 26.15.
 
 ### Changed
