@@ -1,6 +1,6 @@
 # auth.policy-verifier
 
-最終更新: 2026-11-13
+最終更新: 2026-12-31
 
 [![CI](https://github.com/o3co/auth.policy-verifier/actions/workflows/ci.yml/badge.svg)](https://github.com/o3co/auth.policy-verifier/actions/workflows/ci.yml)
 [![npm](https://img.shields.io/npm/v/@o3co/auth.policy-verifier.core)](https://www.npmjs.com/package/@o3co/auth.policy-verifier.core)
@@ -13,7 +13,7 @@
 
 - OPA や Cedar にドロップイン置き換え可能 — [protobuf.interceptors](https://github.com/o3co/protobuf.interceptors) は共通の `VerifierEndpoint` インターフェース経由で本サービス、OPA、Cedar Agent のいずれにもルーティング可能
 - HTTP サイドカーとして動作 — エンジンの差し替えはコード変更ではなく設定変更で完了
-- JWT 検証アルゴリズム設定可能 — HS256, RS256, ES256, EdDSA。JWKS または公開鍵直接指定に対応。
+- JWT 検証アルゴリズム設定可能 — HS256, RS256, ES256, ES384, EdDSA。JWKS または公開鍵直接指定に対応。
 
 ## 責務と役割
 
@@ -60,7 +60,7 @@ Authorization: Bearer <jwt>
   │                                                   │
   │  1. body 検証 (上限・文法・未知キー)               │
   │                                                   │
-  │  2. JWT 検証 (HS256 / RS256 / ES256 / EdDSA)     │
+  │  2. JWT 検証 (HS256/RS256/ES256/ES384/EdDSA)      │
   │                                                   │
   │  3. AttributeCollectors (並列)                    │
   │     ├─ PayloadScopeCollector → JWT からスコープ   │
@@ -96,7 +96,7 @@ POST /verify/batch — 同じ契約で、1 往復に N 件の decision
 
 - **Collector パターン** — 属性とルールはコンポーザブルな Collector で収集。静的なポリシーファイルではない。任意の属性ソース（DB, 外部 API, JWT クレーム）向けにカスタム Collector を追加可能。
 - **boolean ではなく decision 契約** — リクエストは `(subject, resource, action, context)`、応答は各ルールグループとその結果を並べた構造化 `reason` を必ず伴う。「なぜ deny されたか」をパイプラインの再実行なしに答えられる。`POST /verify/batch` は複数リソースを 1 往復で判定する。
-- **JWT 検証アルゴリズム設定可能** — HS256（共有シークレット）、RS256/ES256/EdDSA（JWKS URI または公開鍵直接指定）。設定は `oauth.jwt` 配下にあり、[auth.provider](https://github.com/o3co/auth.provider) と意図的に対称 — この namespace が verifier 上で何を意味するかは[設定](#設定)を参照。
+- **JWT 検証アルゴリズム設定可能** — HS256（共有シークレット）、RS256/ES256/ES384/EdDSA（JWKS URI または公開鍵直接指定）。設定は `oauth.jwt` 配下にあり、[auth.provider](https://github.com/o3co/auth.provider) と意図的に対称 — この namespace が verifier 上で何を意味するかは[設定](#設定)を参照。
 - **RFC 9068 §4 のトークン検証** — 署名だけでなく `iss` / `aud` / `typ` ヘッダも検証する。同じ鍵で署名された `id_token` / refresh token / logout token や、他サービス向けに発行されたトークンは拒否される。`mode = "verify"`（デフォルト）のとき `issuer` と `audience` は必須。
 - **トークン寿命の上限** — `exp` と `iat` は「あれば検証する」ではなく**必須**。さらに `maxTokenAgeSeconds` が、発行者がどれだけ先の `exp` を付けたかに関わらず「発行からどれだけ経ったトークンまで受け入れるか」の上限を課す。`exp` を持たずに発行（あるいは偽造）されたトークンは、永久に有効ではなく拒否される。`clockToleranceSeconds`（デフォルト 0、上限 300）はクロックずれの許容幅。これらはすべて `insecure-decode` モードでも同じく適用されるので、2 つのモードが同一トークンについて食い違うことはない。
 - **JWKS サポート** — `jwksUri` を auth.provider の `https://.../.well-known/jwks.json` に向ければ鍵ローテーションに自動対応。エンドポイントは TLS 必須（ローカル開発向けにループバックのみ例外）。取得はタイムアウト / クールダウン / キャッシュ期間で必ず上限が付き、プロバイダー障害が判定パスを止めない。
@@ -327,7 +327,7 @@ oauth {
   authenticator = "jwt"
   authenticator = ${?OAUTH_AUTHENTICATOR}
   jwt {
-    algorithm = "HS256"           # HS256 | RS256 | ES256 | EdDSA
+    algorithm = "HS256"           # HS256 | RS256 | ES256 | ES384 | EdDSA
     algorithm = ${?OAUTH_JWT_ALGORITHM}
 
     # ---- HS256 専用。以下 2 グループのどちらか一方だけを使うこと。 --------
@@ -335,14 +335,14 @@ oauth {
     secretEncoding = ${?OAUTH_JWT_SECRET_ENCODING} # secret を鍵バイトに読む方法: utf8（既定）| hex | base64
     kid = ${?OAUTH_JWT_KID}                  # 上の secret に名前を付ける。未設定ならトークンヘッダを参照しない
     # previousSecrets — 重複期間中の旧シークレット、最大 3 件。ここにあえて
-    # 書いていない: このキーは RS256/ES256/EdDSA では（空リストであっても）
+    # 書いていない: このキーは RS256/ES256/ES384/EdDSA では（空リストであっても）
     # 起動時に拒否されるため、どのアルゴリズムでもコピーされうるスニペットに
     # 置いてはならない。HS256 のときだけ追加すること:
     #   previousSecrets = [
     #     { kid = "v0", secret = ${?OAUTH_JWT_PREVIOUS_SECRET}, expiresAt = "2026-09-01T00:00:00Z" }
     #   ]
 
-    # ---- RS256 / ES256 / EdDSA 専用 --------------------------------------
+    # ---- RS256 / ES256 / ES384 / EdDSA 専用 --------------------------------------
     jwksUri = ${?OAUTH_JWT_JWKS_URI}         # https 必須、例: https://auth-provider/.well-known/jwks.json
     jwksTimeoutMs = 5000                     # JWKS 取得の上限 — 打ち切り時間
     jwksCooldownMs = 30000                   # 再取得の最小間隔
@@ -602,7 +602,7 @@ oauth.jwt {
 - `expiresAt` はリクエストごとに評価されるため、重複期間は再起動なしに閉じる。重複期間中の旧シークレットは、それを持つ者にとって依然としてトークンを**発行**できる鍵なので、期間はトークンの寿命程度にすること（四半期単位にしない）。
 - `kid` は任意であり、未設定なら従来どおり — 1 つのシークレットがすべてを検証し、トークンヘッダは読まれない。設定すると（`previousSecrets` を使うなら必須）ヘッダの照合が始まり、未設定の `kid` を持つトークンは拒否される。
 - `kid` を**持たない**トークンも受理される: 設定済みのシークレット（current + previous）を順に試す。1 シークレットあたり署名検証 1 回のコストがかかるため、`previousSecrets` は **3** 件に制限されている。
-- このリストは HS256 専用であり、**RS256/ES256/EdDSA では空の `previousSecrets = []` も拒否される** — 判定はキーの有無であって中身の件数ではない。これらのアルゴリズムは `jwksUri` の JWKS 経由でローテーションし（発行者が公開している鍵がすべて載っている）、このブロックは何も設定しないため、黙って無視せず起動時に拒否する。設定を非対称アルゴリズムに切り替えるときは消し忘れないこと。
+- このリストは HS256 専用であり、**RS256/ES256/ES384/EdDSA では空の `previousSecrets = []` も拒否される** — 判定はキーの有無であって中身の件数ではない。これらのアルゴリズムは `jwksUri` の JWKS 経由でローテーションし（発行者が公開している鍵がすべて載っている）、このブロックは何も設定しないため、黙って無視せず起動時に拒否する。設定を非対称アルゴリズムに切り替えるときは消し忘れないこと。
 - `kid` は例外で、実質 HS256 専用だが非対称アルゴリズムでは *受理された上で無視される*（これらは取得した JWKS に対して `kid` を照合する）。非対称構成の起動を壊すことはない。
 
 ## 可観測性

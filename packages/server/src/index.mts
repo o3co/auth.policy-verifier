@@ -92,6 +92,7 @@ export {
 	type DecodingJwtConfig,
 	EdDSAKeyResolverFactory,
 	ES256KeyResolverFactory,
+	ES384KeyResolverFactory,
 	HS256KeyResolverFactory,
 	JWT_TOKEN_AUTHENTICATOR,
 	type JwtConfigErrorContext,

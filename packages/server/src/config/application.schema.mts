@@ -140,7 +140,7 @@ const OAuthJwtSchema = z
 	.object({
 		// Free-form, so a user-registered algorithm can be selected from config
 		// without editing the schema. The built-in ones (HS256 / RS256 / ES256 /
-		// EdDSA) have their key material checked in `superRefine` below; a custom
+		// ES384 / EdDSA) have their key material checked in `superRefine` below; a custom
 		// one validates its own config in its `KeyResolverFactory`.
 		algorithm: z.string().default("HS256"),
 		/**
@@ -379,7 +379,7 @@ const OAuthJwtSchema = z
 				}
 			}
 		}
-		const isBuiltinAsymmetric = ["RS256", "ES256", "EdDSA"].includes(data.algorithm);
+		const isBuiltinAsymmetric = ["RS256", "ES256", "ES384", "EdDSA"].includes(data.algorithm);
 		if (isBuiltinAsymmetric && !data.jwksUri && !data.publicKey && !data.publicKeyPath) {
 			ctx.addIssue({
 				code: z.ZodIssueCode.custom,
