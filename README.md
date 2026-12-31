@@ -528,7 +528,7 @@ parser that guessed at malformed input could hand a caller a grant written for a
 
 The claim-level contract — which claims auth.provider writes and this verifier reads, and what each side means by them — is specified in the umbrella's [docs/claims-contract.md](https://github.com/o3co/auth/blob/develop/docs/claims-contract.md). This section covers the key-distribution half.
 
-When auth.provider uses asymmetric JWT signing (RS256/ES256/ES384/EdDSA), point the policy-verifier's `jwksUri` at the provider's JWKS endpoint:
+When auth.provider uses asymmetric JWT signing (RS256/ES256/EdDSA), point the policy-verifier's `jwksUri` at the provider's JWKS endpoint:
 
 ```hocon
 oauth.jwt {

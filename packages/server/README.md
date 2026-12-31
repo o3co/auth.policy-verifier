@@ -317,6 +317,8 @@ const app = await createApp({
 
 `builtinKeyResolversModule` registers HS256 / RS256 / ES256 / ES384 / EdDSA factories into the `keyResolverRegistry`. Compose it alongside your custom modules; omit it only if you provide your own key resolver module.
 
+The five names are reserved, whether or not the module is composed: `AppConfigSchema` asks `HS256` for a `secret`, and the others for `jwksUri`, `publicKey` or `publicKeyPath`. A resolver of your own that takes its key another way needs another name, in its registration and in `oauth.jwt.algorithm` alike.
+
 The same context carries `tokenAuthenticatorRegistry` (#219). `createApp` registers the built-in `"jwt"` authenticator there before any module runs; a module registers a `TokenAuthenticatorFactory` under its own name — an introspection client, an IdP SDK, a gateway's attestation — and `oauth.authenticator` selects it, at which point `oauth.jwt` may be omitted. See [docs/extending.md — Writing a token authenticator](../../docs/extending.md#writing-a-token-authenticator).
 
 ## See Also

@@ -518,7 +518,7 @@ scope ルールが使う認可の名前空間なので、不正な入力を推�
 
 auth.provider が書き、この verifier が読む claim と、それぞれの側での意味 — claim レベルの契約 — は umbrella の [docs/claims-contract.ja.md](https://github.com/o3co/auth/blob/develop/docs/claims-contract.ja.md) に規定されている。本節はその鍵配布の半面を扱う。
 
-auth.provider が非対称 JWT 署名 (RS256/ES256/ES384/EdDSA) を使う場合、policy-verifier の `jwksUri` をプロバイダーの JWKS エンドポイントに向ける:
+auth.provider が非対称 JWT 署名 (RS256/ES256/EdDSA) を使う場合、policy-verifier の `jwksUri` をプロバイダーの JWKS エンドポイントに向ける:
 
 ```hocon
 oauth.jwt {
