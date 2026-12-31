@@ -85,7 +85,7 @@ Individual values can also be overridden with environment variables.
 | `OAUTH_JWT_SECRET_ENCODING` | `utf8` | How `OAUTH_JWT_SECRET` is read as key bytes: `utf8` (its own bytes), `hex` or `base64`. Must match the issuer's reading of the same string — see [HS256 secret strength](#hs256-secret-strength) |
 | `OAUTH_JWT_ISSUER` | (required) | Issuer this deployment accepts — RFC 9068 §4 `iss` |
 | `OAUTH_JWT_AUDIENCE` | (required) | Audience identifying this resource server — RFC 9068 §4 `aud` |
-| `OAUTH_JWT_JWKS_URI` | — | JWKS endpoint for RS256/ES256/ES384/EdDSA. Must be `https://`; plaintext `http://` is accepted only for loopback hosts (`localhost`, `127.0.0.0/8`, `[::1]`) |
+| `OAUTH_JWT_JWKS_URI` | — | JWKS endpoint for RS256/ES256/ES384/EdDSA/ML-DSA. Must be `https://`; plaintext `http://` is accepted only for loopback hosts (`localhost`, `127.0.0.0/8`, `[::1]`) |
 | `OAUTH_JWT_JWKS_TIMEOUT_MS` | `5000` | Abort a JWKS fetch after this long |
 | `OAUTH_JWT_JWKS_COOLDOWN_MS` | `30000` | Minimum spacing between JWKS fetches |
 | `OAUTH_JWT_JWKS_CACHE_MAX_AGE_MS` | `600000` | How long a fetched JWKS is served from cache |
@@ -345,7 +345,7 @@ const app = await createApp({
 });
 ```
 
-`builtinKeyResolversModule` (from `@o3co/auth.policy-verifier.server`) must be present for the app to resolve JWT keys for `HS256` / `RS256` / `ES256` / `ES384` / `EdDSA`.
+`builtinKeyResolversModule` (from `@o3co/auth.policy-verifier.server`) must be present for the app to resolve JWT keys for `HS256` / `RS256` / `ES256` / `ES384` / `EdDSA` / `ML-DSA-44` / `ML-DSA-65` / `ML-DSA-87`.
 
 ## npm Scripts
 

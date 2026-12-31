@@ -11,6 +11,7 @@
 import { z } from "zod";
 import { checkAudienceClaim, DEFAULT_AUDIENCE_CLAIM } from "./audienceClaim.mjs";
 import { type BoundSpec, NUMERIC_BOUNDS, resolveBound } from "./bounds.mjs";
+import { isBuiltinAsymmetricAlgorithm } from "./builtinAlgorithms.mjs";
 import {
 	type CallerAuthFieldCheck,
 	checkCallerAuthHeader,
@@ -379,7 +380,7 @@ const OAuthJwtSchema = z
 				}
 			}
 		}
-		const isBuiltinAsymmetric = ["RS256", "ES256", "ES384", "EdDSA"].includes(data.algorithm);
+		const isBuiltinAsymmetric = isBuiltinAsymmetricAlgorithm(data.algorithm);
 		if (isBuiltinAsymmetric && !data.jwksUri && !data.publicKey && !data.publicKeyPath) {
 			ctx.addIssue({
 				code: z.ZodIssueCode.custom,

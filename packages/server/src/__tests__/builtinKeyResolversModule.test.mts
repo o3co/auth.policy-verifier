@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 1o1 Co. Ltd.
 // SPDX-License-Identifier: Apache-2.0
 
-import { generateKeyPair } from "node:crypto";
+import { generateKeyPair, generateKeyPairSync, type KeyObject, sign } from "node:crypto";
 import { createServer, type Server } from "node:http";
 import {
 	createServer as createSocketServer,
@@ -21,7 +21,6 @@ import {
 	exportSPKI,
 	type JWTVerifyGetKey,
 	jwtVerify,
-	type KeyObject,
 	type RemoteJWKSet,
 	SignJWT,
 } from "jose";
@@ -33,6 +32,8 @@ import { checkNoHs256Rotation } from "#/config/hs256Rotation.mjs";
 import { builtinKeyResolversModule } from "#/jwt/builtinKeyResolversModule.mjs";
 
 const generateKeyPairAsync = promisify(generateKeyPair);
+
+const ML_DSA = ["ML-DSA-44", "ML-DSA-65", "ML-DSA-87"] as const;
 
 function makeContext() {
 	return {
@@ -47,7 +48,7 @@ function makeContext() {
 }
 
 describe("builtinKeyResolversModule", () => {
-	it("registers HS256, RS256, ES256, ES384, EdDSA factories", async () => {
+	it("registers a factory for each built-in algorithm", async () => {
 		const context = makeContext();
 		await builtinKeyResolversModule.init(context);
 
@@ -56,6 +57,9 @@ describe("builtinKeyResolversModule", () => {
 		expect(context.keyResolverRegistry.has("ES256")).toBe(true);
 		expect(context.keyResolverRegistry.has("ES384")).toBe(true);
 		expect(context.keyResolverRegistry.has("EdDSA")).toBe(true);
+		for (const algorithm of ML_DSA) {
+			expect(context.keyResolverRegistry.has(algorithm)).toBe(true);
+		}
 	});
 
 	it("HS256 factory builds a resolver from secret", async () => {
@@ -127,7 +131,7 @@ describe("builtinKeyResolversModule", () => {
 		expect(resolver.key).toBeDefined();
 	});
 
-	it.each(["RS256", "ES256", "ES384", "EdDSA"])(
+	it.each(["RS256", "ES256", "ES384", "EdDSA", ...ML_DSA])(
 		"%s factory refuses previousSecrets, in the schema's words, whatever it holds",
 		async (algorithm) => {
 			const context = makeContext();
@@ -147,6 +151,77 @@ describe("builtinKeyResolversModule", () => {
 			}
 		},
 	);
+
+	describe.each(ML_DSA)("%s", (algorithm) => {
+		const keyPair = (name: string = algorithm) =>
+			generateKeyPairSync(name.toLowerCase() as "ml-dsa-44");
+		const tokenBy = (key: KeyObject, header: object = {}) => {
+			const part = (value: object) => Buffer.from(JSON.stringify(value)).toString("base64url");
+			const signed = `${part({ alg: algorithm, kid: "k", ...header })}.${part({ sub: "u" })}`;
+			return `${signed}.${sign(null, Buffer.from(signed), key).toString("base64url")}`;
+		};
+		const factoryOf = async () => {
+			const context = makeContext();
+			await builtinKeyResolversModule.init(context);
+			return context.keyResolverRegistry.get(algorithm);
+		};
+		const pemOf = (key: KeyObject) => key.export({ format: "pem", type: "spki" }).toString();
+
+		it("verifies a token by a PEM and by a JWKS, and refuses another key's and another algorithm's", async () => {
+			const { publicKey, privateKey } = keyPair();
+			const keys = [{ ...publicKey.export({ format: "jwk" }), kid: "k", use: "sig" }];
+			const server = createServer((_, response) => response.end(JSON.stringify({ keys })));
+			await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+			try {
+				const { port } = server.address() as { port: number };
+				const factory = await factoryOf();
+				for (const source of [
+					{ publicKey: pemOf(publicKey) },
+					{ jwksUri: `http://127.0.0.1:${port}/jwks` },
+				]) {
+					const resolver = await factory({ algorithm, validate: true, ...source });
+					expect(resolver.algorithms).toEqual([algorithm]);
+					const verify = (token: string) =>
+						jwtVerify(token, resolver.key as JWTVerifyGetKey, { algorithms: resolver.algorithms });
+					await expect(verify(tokenBy(privateKey))).resolves.toMatchObject({
+						payload: { sub: "u" },
+					});
+					await expect(verify(tokenBy(keyPair().privateKey))).rejects.toMatchObject({
+						code: "ERR_JWS_SIGNATURE_VERIFICATION_FAILED",
+					});
+					await expect(verify(tokenBy(privateKey, { alg: "ES256" }))).rejects.toMatchObject({
+						code: "ERR_JOSE_ALG_NOT_ALLOWED",
+					});
+				}
+			} finally {
+				server.close();
+			}
+		});
+
+		it("refuses a PEM of another parameter set", async () => {
+			const other = keyPair(algorithm === "ML-DSA-44" ? "ML-DSA-65" : "ML-DSA-44");
+			const factory = await factoryOf();
+			await expect(
+				factory({ algorithm, publicKey: pemOf(other.publicKey), validate: true }),
+			).rejects.toThrow();
+		});
+
+		it("refuses boot on a Node.js that cannot verify it, naming the setting, whatever the key source", async () => {
+			const factory = await factoryOf();
+			const web = globalThis.SubtleCrypto as unknown as { supports?: unknown };
+			const { supports } = web;
+			try {
+				for (const answer of [undefined, () => false]) {
+					web.supports = answer;
+					await expect(
+						factory({ algorithm, jwksUri: "https://issuer.example/jwks", validate: true }),
+					).rejects.toThrow(`oauth.jwt.algorithm ${algorithm} needs a Node.js`);
+				}
+			} finally {
+				web.supports = supports;
+			}
+		});
+	});
 
 	it("ES384 factory verifies a token signed with a P-384 key, and only under ES384", async () => {
 		const context = makeContext();

@@ -3,8 +3,8 @@
 
 /*
  * The key resolver factories for the built-in JWT algorithms — HS256 with
- * secret rotation, and RS256 / ES256 / ES384 / EdDSA from a JWKS URI or PEM — and the
- * `Module` that registers them.
+ * secret rotation, and RS256 / ES256 / ES384 / EdDSA / ML-DSA from a JWKS URI or
+ * PEM — and the `Module` that registers them.
  */
 
 import { createSecretKey, type KeyObject } from "node:crypto";
@@ -21,6 +21,7 @@ import {
 } from "jose";
 import type { KeyResolver, KeyResolverFactory } from "../auth/keyResolver.mjs";
 import type { ServerModuleContext } from "../auth/serverModuleContext.mjs";
+import { ML_DSA_ALGORITHMS } from "../config/builtinAlgorithms.mjs";
 import {
 	checkNoHs256Rotation,
 	type Hs256RotationConfig,
@@ -37,7 +38,7 @@ interface JwtFactoryInput extends JwksFetchConfig, Hs256RotationConfig {
 }
 
 /**
- * Shared resolver for RS256/ES256/ES384/EdDSA. Accepts JWKS URI, inline PEM, or PEM
+ * Shared resolver for RS256/ES256/ES384/EdDSA/ML-DSA. Accepts JWKS URI, inline PEM, or PEM
  * file path (in that priority). Throws if no key source is configured.
  *
  * A JWKS URI must be https, or http on a loopback host (see the trust
@@ -204,6 +205,35 @@ export const HS256KeyResolverFactory: KeyResolverFactory = async (config: JwtFac
 	return { key: createRotatingKeyResolver(keys, current), algorithms: ["HS256"] };
 };
 
+/**
+ * Whether this Node.js can verify an ML-DSA signature the way jose does, through
+ * Web Crypto. `SubtleCrypto.supports` came to Node.js with ML-DSA itself, so a
+ * release without either answers no.
+ */
+function verifiesMlDsa(algorithm: string): boolean {
+	const { supports } = globalThis.SubtleCrypto as unknown as {
+		supports?: (operation: string, algorithm: string) => boolean;
+	};
+	return supports?.call(globalThis.SubtleCrypto, "verify", algorithm) === true;
+}
+
+/**
+ * Resolves an ML-DSA public key from JWKS / PEM string / PEM file, on a Node.js
+ * that can use it. Refused here on any other: with a JWKS URI nothing else would
+ * fail until the first token, and then every token would.
+ */
+const mlDsaKeyResolverFactory =
+	(algorithm: string): KeyResolverFactory =>
+	async (config: JwtFactoryInput) => {
+		if (!verifiesMlDsa(algorithm)) {
+			throw new Error(
+				`oauth.jwt.algorithm ${algorithm} needs a Node.js whose Web Crypto verifies ML-DSA, ` +
+					`as 24.24 does; this one is ${process.version}`,
+			);
+		}
+		return resolveAsymmetric(algorithm, config);
+	};
+
 /** Resolves an RS256 public key from JWKS / PEM string / PEM file. */
 export const RS256KeyResolverFactory: KeyResolverFactory = (config: JwtFactoryInput) =>
 	resolveAsymmetric("RS256", config);
@@ -221,8 +251,8 @@ export const EdDSAKeyResolverFactory: KeyResolverFactory = (config: JwtFactoryIn
 	resolveAsymmetric("EdDSA", config);
 
 /**
- * `Module` that registers the five built-in JWT key resolver factories
- * (HS256 / RS256 / ES256 / ES384 / EdDSA) on the `keyResolverRegistry`. Include in
+ * `Module` that registers the built-in JWT key resolver factories (HS256 / RS256 /
+ * ES256 / ES384 / EdDSA / ML-DSA-44, -65 and -87) on the `keyResolverRegistry`. Include in
  * `createApp({ modules })` to enable the default algorithms.
  *
  * Typed against {@link ServerModuleContext} rather than the base
@@ -237,5 +267,8 @@ export const builtinKeyResolversModule: Module<ServerModuleContext> = {
 		context.keyResolverRegistry.register("ES256", ES256KeyResolverFactory);
 		context.keyResolverRegistry.register("ES384", ES384KeyResolverFactory);
 		context.keyResolverRegistry.register("EdDSA", EdDSAKeyResolverFactory);
+		for (const algorithm of ML_DSA_ALGORITHMS) {
+			context.keyResolverRegistry.register(algorithm, mlDsaKeyResolverFactory(algorithm));
+		}
 	},
 };

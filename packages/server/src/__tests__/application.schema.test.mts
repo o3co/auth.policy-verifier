@@ -60,7 +60,7 @@ describe("AppConfigSchema — JWT algorithm validation", () => {
 		}
 	});
 
-	it.each(["RS256", "ES256", "ES384", "EdDSA"])(
+	it.each(["RS256", "ES256", "ES384", "EdDSA", "ML-DSA-44", "ML-DSA-65", "ML-DSA-87"])(
 		"rejects %s without any key source",
 		(algorithm) => {
 			const result = AppConfigSchema.safeParse({

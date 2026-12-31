@@ -331,9 +331,11 @@ const app = await createApp({
 })
 ```
 
-`builtinKeyResolversModule` は HS256 / RS256 / ES256 / ES384 / EdDSA のファクトリーを `keyResolverRegistry` に登録します。カスタムモジュールと並べて合成してください。独自の鍵解決モジュールを提供する場合のみ省略可能です。
+`builtinKeyResolversModule` は HS256 / RS256 / ES256 / ES384 / EdDSA / ML-DSA-44 / ML-DSA-65 / ML-DSA-87 のファクトリーを `keyResolverRegistry` に登録します。カスタムモジュールと並べて合成してください。独自の鍵解決モジュールを提供する場合のみ省略可能です。
 
-この 5 つの名前は、モジュールを合成するかどうかにかかわらず予約されています。`AppConfigSchema` は `HS256` に `secret` を、ほかの 4 つに `jwksUri`、`publicKey`、`publicKeyPath` のいずれかを求めます。鍵を別の方法で受け取る独自のリゾルバーには、登録と `oauth.jwt.algorithm` の両方で別の名前を付けてください。
+これらの名前は、モジュールを合成するかどうかにかかわらず予約されています。`AppConfigSchema` は `HS256` に `secret` を、それ以外に `jwksUri`、`publicKey`、`publicKeyPath` のいずれかを求めます。鍵を別の方法で受け取る独自のリゾルバーには、登録と `oauth.jwt.algorithm` の両方で別の名前を付けてください。
+
+**耐量子署名の ML-DSA（RFC 9964）には、Web Crypto で ML-DSA を検証できる Node.js が必要です**（24.24 と 26.15 は対応）。Node.js 22 など対応していない版では、指定すると起動を拒否します。Node.js はこの部分の Web Crypto を開発中（active development）としており、今後の版で変わることがあります。Node.js を上げるときは、配備の前に試してください。トークンは約 4〜7 KB と長いため、手前のプロキシのヘッダー上限も確認してください。
 
 同じ context は `tokenAuthenticatorRegistry` も運びます (#219)。`createApp` はどのモジュールよりも先にそこへ組み込みの `"jwt"` authenticator を登録します。モジュールは自分の名前で `TokenAuthenticatorFactory` を登録し — introspection クライアント、IdP SDK、ゲートウェイの attestation など — `oauth.authenticator` でそれを選択します。その場合 `oauth.jwt` は省略できます。[docs/extending.ja.md — token authenticator の書き方](../../docs/extending.ja.md#token-authenticator-の書き方) を参照してください。
 
