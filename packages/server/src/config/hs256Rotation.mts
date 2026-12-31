@@ -343,6 +343,38 @@ export function checkHs256Rotation(config: Hs256RotationConfig): Hs256RotationCh
 		: { ok: true, secretEncoding: resolved, kid, previousSecrets };
 }
 
+/** Outcome of {@link checkNoHs256Rotation}: nothing to refuse, or the one refusal. */
+export type NoHs256RotationCheck = { ok: true } | { ok: false; issue: Hs256RotationIssue };
+
+/**
+ * Refuses a `previousSecrets` left beside a built-in asymmetric algorithm.
+ * Those rotate through the JWKS the provider publishes, so the block configures
+ * nothing — and being silently dropped is how an operator ends up believing a
+ * rotation is covered when it is not. Mirrors auth.provider's guard in the other
+ * direction.
+ *
+ * The check is on the key being present, not on it having entries: `[]` and
+ * `null` are refused too.
+ */
+export function checkNoHs256Rotation(
+	algorithm: string,
+	config: Pick<Hs256RotationConfig, "previousSecrets">,
+): NoHs256RotationCheck {
+	if (config.previousSecrets === undefined) {
+		return { ok: true };
+	}
+	return {
+		ok: false,
+		issue: {
+			path: ["previousSecrets"],
+			message:
+				`previousSecrets is not valid for ${algorithm} — it is the HS256 ` +
+				"rotation field. Asymmetric keys rotate through the JWKS at jwksUri, which " +
+				"carries every key the issuer currently publishes.",
+		},
+	};
+}
+
 /**
  * {@link checkHs256Rotation} for callers that cannot collect issues — throws the
  * first refusal with the same wording the schema reports, prefixed with the

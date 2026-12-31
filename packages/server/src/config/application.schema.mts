@@ -37,7 +37,7 @@ import {
 	checkEvaluationInResponse,
 	DEFAULT_EVALUATION_IN_RESPONSE,
 } from "./evaluationInResponse.mjs";
-import { checkHs256Rotation } from "./hs256Rotation.mjs";
+import { checkHs256Rotation, checkNoHs256Rotation } from "./hs256Rotation.mjs";
 import { checkJwksUri } from "./jwks.mjs";
 import { checkSecretEncoding, DEFAULT_SECRET_ENCODING } from "./secretEncoding.mjs";
 import {
@@ -386,21 +386,13 @@ const OAuthJwtSchema = z
 				message: `jwksUri or publicKey/publicKeyPath is required for ${data.algorithm}`,
 			});
 		}
-		if (isBuiltinAsymmetric && data.previousSecrets !== undefined) {
-			// Mirrors auth.provider's guard in the other direction. The
-			// asymmetric algorithms rotate through the JWKS the provider
-			// publishes, so a `previousSecrets` block carried over from an
-			// HS256 config configures nothing — and being silently dropped
-			// is how an operator ends up believing a rotation is covered
-			// when it is not.
-			ctx.addIssue({
-				code: z.ZodIssueCode.custom,
-				message:
-					`previousSecrets is not valid for ${data.algorithm} — it is the HS256 ` +
-					"rotation field. Asymmetric keys rotate through the JWKS at jwksUri, which " +
-					"carries every key the issuer currently publishes.",
-				path: ["previousSecrets"],
-			});
+		if (isBuiltinAsymmetric) {
+			// Spent twice, like the HS256 contract above: here, and in the
+			// asymmetric KeyResolverFactories for hand-built configs.
+			const unrotated = checkNoHs256Rotation(data.algorithm, data);
+			if (!unrotated.ok) {
+				ctx.addIssue({ code: z.ZodIssueCode.custom, ...unrotated.issue });
+			}
 		}
 		// Transport security for the key source: a plaintext JWKS
 		// endpoint lets anyone on the path substitute signing keys, so it

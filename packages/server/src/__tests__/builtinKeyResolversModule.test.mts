@@ -29,6 +29,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import type { KeyResolverFactory } from "#/auth/keyResolver.mjs";
 import type { TokenAuthenticatorFactory } from "#/auth/tokenAuthenticator.mjs";
 import { MAX_PREVIOUS_SECRETS } from "#/config/defaults.mjs";
+import { checkNoHs256Rotation } from "#/config/hs256Rotation.mjs";
 import { builtinKeyResolversModule } from "#/jwt/builtinKeyResolversModule.mjs";
 
 const generateKeyPairAsync = promisify(generateKeyPair);
@@ -125,6 +126,27 @@ describe("builtinKeyResolversModule", () => {
 		expect(resolver.algorithms).toEqual(["EdDSA"]);
 		expect(resolver.key).toBeDefined();
 	});
+
+	it.each(["RS256", "ES256", "ES384", "EdDSA"])(
+		"%s factory refuses previousSecrets, in the schema's words, whatever it holds",
+		async (algorithm) => {
+			const context = makeContext();
+			await builtinKeyResolversModule.init(context);
+			const factory = context.keyResolverRegistry.get(algorithm);
+			const config = { algorithm, jwksUri: "https://issuer.example/jwks", validate: true };
+			await expect(factory(config)).resolves.toMatchObject({ algorithms: [algorithm] });
+			await expect(factory({ ...config, previousSecrets: undefined })).resolves.toBeDefined();
+			const entry = { kid: "v0", secret: "s".repeat(32), expiresAt: "2999-01-01T00:00:00Z" };
+			const checked = checkNoHs256Rotation(algorithm, { previousSecrets: [] });
+			const message = checked.ok ? "" : checked.issue.message;
+			expect(message).toContain(`previousSecrets is not valid for ${algorithm}`);
+			for (const previousSecrets of [[entry], [], null]) {
+				await expect(factory({ ...config, previousSecrets })).rejects.toThrow(
+					`oauth.jwt.${message}`,
+				);
+			}
+		},
+	);
 
 	it("ES384 factory verifies a token signed with a P-384 key, and only under ES384", async () => {
 		const context = makeContext();

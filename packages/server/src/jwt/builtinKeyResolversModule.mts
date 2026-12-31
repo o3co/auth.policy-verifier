@@ -21,7 +21,11 @@ import {
 } from "jose";
 import type { KeyResolver, KeyResolverFactory } from "../auth/keyResolver.mjs";
 import type { ServerModuleContext } from "../auth/serverModuleContext.mjs";
-import { type Hs256RotationConfig, parseHs256Rotation } from "../config/hs256Rotation.mjs";
+import {
+	checkNoHs256Rotation,
+	type Hs256RotationConfig,
+	parseHs256Rotation,
+} from "../config/hs256Rotation.mjs";
 import { type JwksFetchConfig, parseJwksUri, resolveJwksFetchBounds } from "../config/jwks.mjs";
 import { decodeSecret, type SecretEncoding } from "../config/secretEncoding.mjs";
 
@@ -39,9 +43,14 @@ interface JwtFactoryInput extends JwksFetchConfig, Hs256RotationConfig {
  * A JWKS URI must be https, or http on a loopback host (see the trust
  * assumption and the carve-out in `config/jwks.mts`). Checked here as well as in
  * `AppConfigSchema`, through the one shared function; see AGENTS.md,
- * "Two-Boundary Config Validation".
+ * "Two-Boundary Config Validation". So is a `previousSecrets`, which is HS256's
+ * alone and is refused here.
  */
 async function resolveAsymmetric(algorithm: string, config: JwtFactoryInput): Promise<KeyResolver> {
+	const unrotated = checkNoHs256Rotation(algorithm, config);
+	if (!unrotated.ok) {
+		throw new Error(`oauth.jwt.${unrotated.issue.message}`);
+	}
 	if (config.jwksUri) {
 		const key = createRemoteJWKSet(parseJwksUri(config.jwksUri), resolveJwksFetchBounds(config));
 		return { key, algorithms: [algorithm] };
