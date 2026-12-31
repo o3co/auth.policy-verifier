@@ -1,6 +1,6 @@
 # @o3co/auth.policy-verifier.server
 
-Last updated: 2026-10-22
+Last updated: 2026-12-31
 
 Express HTTP server for auth.policy-verifier. Provides `createApp` to assemble the application from modules and config, and `POST /verify` / `POST /verify/batch` for authorization decisions.
 
@@ -315,7 +315,7 @@ const app = await createApp({
 })
 ```
 
-`builtinKeyResolversModule` registers HS256 / RS256 / ES256 / EdDSA factories into the `keyResolverRegistry`. Compose it alongside your custom modules; omit it only if you provide your own key resolver module.
+`builtinKeyResolversModule` registers HS256 / RS256 / ES256 / ES384 / EdDSA factories into the `keyResolverRegistry`. Compose it alongside your custom modules; omit it only if you provide your own key resolver module.
 
 The same context carries `tokenAuthenticatorRegistry` (#219). `createApp` registers the built-in `"jwt"` authenticator there before any module runs; a module registers a `TokenAuthenticatorFactory` under its own name — an introspection client, an IdP SDK, a gateway's attestation — and `oauth.authenticator` selects it, at which point `oauth.jwt` may be omitted. See [docs/extending.md — Writing a token authenticator](../../docs/extending.md#writing-a-token-authenticator).
 

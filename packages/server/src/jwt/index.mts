@@ -5,6 +5,7 @@ export {
 	builtinKeyResolversModule,
 	EdDSAKeyResolverFactory,
 	ES256KeyResolverFactory,
+	ES384KeyResolverFactory,
 	HS256KeyResolverFactory,
 	RS256KeyResolverFactory,
 } from "./builtinKeyResolversModule.mjs";

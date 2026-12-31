@@ -1,6 +1,6 @@
 # auth.policy-verifier
 
-Last updated: 2026-11-13
+Last updated: 2026-12-31
 
 [![CI](https://github.com/o3co/auth.policy-verifier/actions/workflows/ci.yml/badge.svg)](https://github.com/o3co/auth.policy-verifier/actions/workflows/ci.yml)
 [![npm](https://img.shields.io/npm/v/@o3co/auth.policy-verifier.core)](https://www.npmjs.com/package/@o3co/auth.policy-verifier.core)
@@ -13,7 +13,7 @@ Attribute-based access control (ABAC) engine for microservice authorization. Rec
 
 - Drop-in replaceable with OPA or Cedar — [protobuf.interceptors](https://github.com/o3co/protobuf.interceptors) can route to this service, OPA, or Cedar Agent via a common `VerifierEndpoint` interface
 - Runs as an HTTP sidecar — swapping engines is a config change, not a code change
-- Configurable JWT verification — HS256, RS256, ES256, EdDSA with JWKS or direct public key
+- Configurable JWT verification — HS256, RS256, ES256, ES384, EdDSA with JWKS or direct public key
 
 ## Responsibility
 
@@ -62,7 +62,7 @@ Authorization: Bearer <jwt>
   │                                                   │
   │  1. Validate body (bounds, grammar, keys)         │
   │                                                   │
-  │  2. Verify JWT (HS256 / RS256 / ES256 / EdDSA)   │
+  │  2. Verify JWT (HS256/RS256/ES256/ES384/EdDSA)    │
   │                                                   │
   │  3. AttributeCollectors (parallel)                │
   │     ├─ PayloadScopeCollector → scopes from JWT    │
@@ -98,7 +98,7 @@ so the enforcement layer can implement against the same table.
 
 - **Collector pattern** — Attributes and rules are gathered by composable collectors, not a static policy file. Add custom collectors for any attribute source (database, external API, JWT claims).
 - **A decision contract, not a boolean** — every request is `(subject, resource, action, context)` and every answer carries a structured `reason` naming each rule group and how it came out, so "why was this denied" is answerable without re-running the pipeline. `POST /verify/batch` decides many resources in one round trip.
-- **Configurable JWT verification** — HS256 (shared secret), RS256/ES256/EdDSA (JWKS URI or direct public key). Config lives under `oauth.jwt`, deliberately symmetric with [auth.provider](https://github.com/o3co/auth.provider)'s — see [Configuration](#configuration) for what the namespace means on a verifier.
+- **Configurable JWT verification** — HS256 (shared secret), RS256/ES256/ES384/EdDSA (JWKS URI or direct public key). Config lives under `oauth.jwt`, deliberately symmetric with [auth.provider](https://github.com/o3co/auth.provider)'s — see [Configuration](#configuration) for what the namespace means on a verifier.
 - **RFC 9068 §4 token validation** — `iss`, `aud` and the `typ` header are checked alongside the signature, so an `id_token`, refresh token or logout token signed with the same key, or a token minted for another service, is rejected. `issuer` and `audience` are required whenever `mode = "verify"` (the default).
 - **Bounded token lifetime** — `exp` and `iat` are **required**, not merely honoured when present, and `maxTokenAgeSeconds` caps how long after issuance a token is accepted whatever `exp` its issuer chose. A token minted or forged without an expiry is refused rather than accepted forever. `clockToleranceSeconds` (0 by default, capped at 300) is the skew allowance. Every one of these applies in `insecure-decode` mode too, so the two modes never disagree about the same token.
 - **JWKS support** — Point `jwksUri` at auth.provider's `https://.../.well-known/jwks.json` for automatic key rotation. The endpoint must be TLS-protected (loopback hosts excepted for local development), and the fetch is bounded by an operator-set timeout, cooldown and cache age so a provider outage cannot stall the decision path.
@@ -333,7 +333,7 @@ oauth {
   authenticator = "jwt"
   authenticator = ${?OAUTH_AUTHENTICATOR}
   jwt {
-    algorithm = "HS256"           # HS256 | RS256 | ES256 | EdDSA
+    algorithm = "HS256"           # HS256 | RS256 | ES256 | ES384 | EdDSA
     algorithm = ${?OAUTH_JWT_ALGORITHM}
 
     # ---- HS256 only. Keep exactly one of these two groups. --------------
@@ -342,13 +342,13 @@ oauth {
     kid = ${?OAUTH_JWT_KID}                  # names the secret above; unset means the token header is not consulted
     # previousSecrets — retired secrets still inside their overlap window,
     # max 3. Omitted here on purpose: the key is REFUSED at boot under
-    # RS256/ES256/EdDSA, an empty list included, so it must not sit in a
+    # RS256/ES256/ES384/EdDSA, an empty list included, so it must not sit in a
     # snippet meant to be copied for any algorithm. Add it only under HS256:
     #   previousSecrets = [
     #     { kid = "v0", secret = ${?OAUTH_JWT_PREVIOUS_SECRET}, expiresAt = "2026-09-01T00:00:00Z" }
     #   ]
 
-    # ---- RS256 / ES256 / EdDSA only -------------------------------------
+    # ---- RS256 / ES256 / ES384 / EdDSA only -------------------------------------
     jwksUri = ${?OAUTH_JWT_JWKS_URI}         # https required, e.g. https://auth-provider/.well-known/jwks.json
     jwksTimeoutMs = 5000                     # JWKS fetch bounds — abort after
     jwksCooldownMs = 30000                   # minimum spacing between fetches
@@ -528,7 +528,7 @@ parser that guessed at malformed input could hand a caller a grant written for a
 
 The claim-level contract — which claims auth.provider writes and this verifier reads, and what each side means by them — is specified in the umbrella's [docs/claims-contract.md](https://github.com/o3co/auth/blob/develop/docs/claims-contract.md). This section covers the key-distribution half.
 
-When auth.provider uses asymmetric JWT signing (RS256/ES256/EdDSA), point the policy-verifier's `jwksUri` at the provider's JWKS endpoint:
+When auth.provider uses asymmetric JWT signing (RS256/ES256/ES384/EdDSA), point the policy-verifier's `jwksUri` at the provider's JWKS endpoint:
 
 ```hocon
 oauth.jwt {
@@ -612,7 +612,7 @@ Notes:
 - `expiresAt` is evaluated per request, so a window closes without a restart. A retired secret inside its window can still **mint** tokens for anyone holding it, which is why the window should be a token lifetime, not a quarter.
 - `kid` is optional and unset means what it always meant: one secret verifies everything and the token header is never read. Setting it — which `previousSecrets` requires — starts pinning the header, and a token carrying an unconfigured `kid` is refused.
 - A token that carries **no** `kid` is still accepted: it is tried against every secret configured, current and previous. That costs one signature check per secret, which is why `previousSecrets` is capped at **3** entries.
-- The list is HS256-only, and **an empty `previousSecrets = []` under RS256/ES256/EdDSA is refused too** — the check is on the key being present, not on it having entries. Those algorithms rotate through the JWKS at `jwksUri`, which already carries every key the issuer publishes, so the block configures nothing and is rejected at boot rather than silently ignored. Do not leave it behind when switching a config to an asymmetric algorithm.
+- The list is HS256-only, and **an empty `previousSecrets = []` under RS256/ES256/ES384/EdDSA is refused too** — the check is on the key being present, not on it having entries. Those algorithms rotate through the JWKS at `jwksUri`, which already carries every key the issuer publishes, so the block configures nothing and is rejected at boot rather than silently ignored. Do not leave it behind when switching a config to an asymmetric algorithm.
 - `kid` is the exception: it is HS256-only in effect but *accepted and ignored* under the asymmetric algorithms, which match `kid` against the JWKS they fetch. It will not break an asymmetric boot.
 
 ## Observability

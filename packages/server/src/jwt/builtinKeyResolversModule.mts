@@ -3,7 +3,7 @@
 
 /*
  * The key resolver factories for the built-in JWT algorithms — HS256 with
- * secret rotation, and RS256 / ES256 / EdDSA from a JWKS URI or PEM — and the
+ * secret rotation, and RS256 / ES256 / ES384 / EdDSA from a JWKS URI or PEM — and the
  * `Module` that registers them.
  */
 
@@ -33,7 +33,7 @@ interface JwtFactoryInput extends JwksFetchConfig, Hs256RotationConfig {
 }
 
 /**
- * Shared resolver for RS256/ES256/EdDSA. Accepts JWKS URI, inline PEM, or PEM
+ * Shared resolver for RS256/ES256/ES384/EdDSA. Accepts JWKS URI, inline PEM, or PEM
  * file path (in that priority). Throws if no key source is configured.
  *
  * A JWKS URI must be https, or http on a loopback host (see the trust
@@ -203,13 +203,17 @@ export const RS256KeyResolverFactory: KeyResolverFactory = (config: JwtFactoryIn
 export const ES256KeyResolverFactory: KeyResolverFactory = (config: JwtFactoryInput) =>
 	resolveAsymmetric("ES256", config);
 
+/** Resolves an ES384 public key from JWKS / PEM string / PEM file. */
+export const ES384KeyResolverFactory: KeyResolverFactory = (config: JwtFactoryInput) =>
+	resolveAsymmetric("ES384", config);
+
 /** Resolves an EdDSA public key from JWKS / PEM string / PEM file. */
 export const EdDSAKeyResolverFactory: KeyResolverFactory = (config: JwtFactoryInput) =>
 	resolveAsymmetric("EdDSA", config);
 
 /**
- * `Module` that registers the four built-in JWT key resolver factories
- * (HS256 / RS256 / ES256 / EdDSA) on the `keyResolverRegistry`. Include in
+ * `Module` that registers the five built-in JWT key resolver factories
+ * (HS256 / RS256 / ES256 / ES384 / EdDSA) on the `keyResolverRegistry`. Include in
  * `createApp({ modules })` to enable the default algorithms.
  *
  * Typed against {@link ServerModuleContext} rather than the base
@@ -222,6 +226,7 @@ export const builtinKeyResolversModule: Module<ServerModuleContext> = {
 		context.keyResolverRegistry.register("HS256", HS256KeyResolverFactory);
 		context.keyResolverRegistry.register("RS256", RS256KeyResolverFactory);
 		context.keyResolverRegistry.register("ES256", ES256KeyResolverFactory);
+		context.keyResolverRegistry.register("ES384", ES384KeyResolverFactory);
 		context.keyResolverRegistry.register("EdDSA", EdDSAKeyResolverFactory);
 	},
 };

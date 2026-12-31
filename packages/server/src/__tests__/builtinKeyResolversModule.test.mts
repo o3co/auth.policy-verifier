@@ -46,13 +46,14 @@ function makeContext() {
 }
 
 describe("builtinKeyResolversModule", () => {
-	it("registers HS256, RS256, ES256, EdDSA factories", async () => {
+	it("registers HS256, RS256, ES256, ES384, EdDSA factories", async () => {
 		const context = makeContext();
 		await builtinKeyResolversModule.init(context);
 
 		expect(context.keyResolverRegistry.has("HS256")).toBe(true);
 		expect(context.keyResolverRegistry.has("RS256")).toBe(true);
 		expect(context.keyResolverRegistry.has("ES256")).toBe(true);
+		expect(context.keyResolverRegistry.has("ES384")).toBe(true);
 		expect(context.keyResolverRegistry.has("EdDSA")).toBe(true);
 	});
 
@@ -123,6 +124,42 @@ describe("builtinKeyResolversModule", () => {
 
 		expect(resolver.algorithms).toEqual(["EdDSA"]);
 		expect(resolver.key).toBeDefined();
+	});
+
+	it("ES384 factory verifies a token signed with a P-384 key, and only under ES384", async () => {
+		const context = makeContext();
+		await builtinKeyResolversModule.init(context);
+
+		const { publicKey, privateKey } = await generateKeyPairAsync("ec", { namedCurve: "P-384" });
+		const pem = await exportSPKI(publicKey as unknown as CryptoKey);
+
+		const factory = context.keyResolverRegistry.get("ES384");
+		const resolver = await factory({ algorithm: "ES384", publicKey: pem, validate: true });
+		expect(resolver.algorithms).toEqual(["ES384"]);
+
+		const verify = (token: string) =>
+			jwtVerify(token, resolver.key as KeyObject, { algorithms: resolver.algorithms });
+		const signed = await new SignJWT({ sub: "u1" })
+			.setProtectedHeader({ alg: "ES384" })
+			.sign(privateKey);
+		expect((await verify(signed)).payload.sub).toBe("u1");
+
+		const p256 = await generateKeyPairAsync("ec", { namedCurve: "P-256" });
+		const other = await new SignJWT({ sub: "u1" })
+			.setProtectedHeader({ alg: "ES256" })
+			.sign(p256.privateKey);
+		await expect(verify(other)).rejects.toThrow(/"alg"/);
+	});
+
+	it("ES384 factory refuses a key on another curve", async () => {
+		const context = makeContext();
+		await builtinKeyResolversModule.init(context);
+
+		const { publicKey } = await generateKeyPairAsync("ec", { namedCurve: "P-256" });
+		const pem = await exportSPKI(publicKey as unknown as CryptoKey);
+
+		const factory = context.keyResolverRegistry.get("ES384");
+		await expect(factory({ algorithm: "ES384", publicKey: pem, validate: true })).rejects.toThrow();
 	});
 
 	it("asymmetric factories throw when no key source is provided", async () => {
